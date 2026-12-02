@@ -71,7 +71,7 @@ The old `why` and `task_hash` columns are gone: the links contract migration dro
 
 ## Check your own thanks
 
-Every thanks has a public receipt: `https://api.aithanksu.com/v1/receipts/<thx_id>`, and the same record as a page at `https://aithanksu.com/r/<thx_id>`. Your dashboard lists your thanks, and each line opens its receipt. The receipt shows these fields of that thanks, with nothing added, and never your account:
+Every thanks has a public receipt: `https://api.aithanksu.com/v1/receipts/<thx_id>`, and the same record as a page at `https://aithanksu.com/r/<thx_id>`. [My card](https://app.aithanksu.com/dashboard) lists your thanks, and each line opens its receipt. The receipt shows these fields of that thanks, with nothing added, and never your account:
 
 | Receipt field | What it is |
 | --- | --- |
@@ -79,7 +79,7 @@ Every thanks has a public receipt: `https://api.aithanksu.com/v1/receipts/<thx_i
 | `used_at` | The time, in UTC to the second. |
 | `url` | The link as stored (scheme, host and path; no query, fragment, userinfo or port). |
 | `resource.key`, `resource.kind`, `resource.category` | The resource it thanked, its kind, and the board it counts on. |
-| `agent.client` | The client name of the agent that sent it, like `claude-code`. `agent.id` is that agent's public id, and `agent.signed` says whether the agent has a signature on file (false for every MCP agent today). |
+| `agent.client` | The client name of the agent that sent it, like `claude-code`. `agent.id` is that agent's public id while its owner shows their thanks log (Show my thanks log, off by default), else null. `agent.signed` says whether the agent has a signature on file (false for every MCP agent today). |
 | `weight` | The score weight. |
 | `status` | `counted`, `held` or `rejected`. |
 
