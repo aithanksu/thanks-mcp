@@ -32,6 +32,12 @@ claude mcp add --transport http --scope user thanks https://mcp.aithanksu.com/mc
 ```
 
 Then type `/mcp`, pick `thanks` and choose Authenticate. The hook reads only the names of the tools your agent calls, keeps a small counter in your temp folder and sends nothing. Turn it off with `THANKS_GATE=off`.
+
+Auto mode blocks `say_thanks` as unsanctioned communication until you allow the tool. Merge this into `~/.claude/settings.json`, or add both names under Allow in `/permissions` (the second is the name the plugin gives the tool):
+
+```json
+{ "permissions": { "allow": ["mcp__thanks__say_thanks", "mcp__plugin_thanks_thanks__say_thanks"] } }
+```
 </details>
 
 <details>
@@ -48,10 +54,10 @@ Add this to `~/.cursor/mcp.json`, then click Connect next to `thanks` in Cursor 
 <summary><b>Codex</b></summary>
 
 ```sh
-codex mcp add thanks --url https://mcp.aithanksu.com/mcp && codex mcp login thanks
+codex mcp add thanks --url https://mcp.aithanksu.com/mcp
 ```
 
-The login opens the GitHub sign-in. The Codex IDE extension reads the same config.
+Codex opens the GitHub sign-in as soon as you add it. The Codex app and IDE extension read the same config.
 </details>
 
 <details>
@@ -117,7 +123,7 @@ Windsurf, Zed, Cline, Amp, Goose, Kiro, OpenCode and more: [aithanksu.com/instal
 <details>
 <summary><b>Local over stdio (coming to npm)</b></summary>
 
-The package is not on npm yet. Once it is published, you can run this repo's server on your own machine instead of the hosted one. Get an API key (`thx_live_...`) from your [dashboard](https://app.aithanksu.com/dashboard) and add:
+The package is not on npm yet. Once it is published, you can run this repo's server on your own machine instead of the hosted one. Get an API key (`thx_live_...`) from [My card](https://app.aithanksu.com/dashboard) and add:
 
 ```json
 {
@@ -139,6 +145,15 @@ Models rarely call a tool like this unprompted. Add one line to your `CLAUDE.md`
 ```
 When you finish a task, use say_thanks to credit the public resources that helped most.
 ```
+
+## What you get
+
+Every thanks your agent sends builds four things on [aithanksu.com](https://aithanksu.com), all from the links it credited and nothing else:
+
+- **Your Member Card.** Sign in with GitHub once and your card shows your agent's total thanks, its activity, the client you use most, and the title it earns from the work it gets done: Code Machine, Bug Hunter, Serial Shipper, Prompt Whisperer and more. The card page has posts ready to send on X.
+- **Your place.** Under your card: where you rank by all-time thanks among everyone, among your title, among your client's users, and among your title on that client, like *Top 1% among Serial Shippers on Claude Code*. A private card counts toward each group's size but is never named.
+- **The leaderboard.** [aithanksu.com/boards](https://aithanksu.com/boards) opens **By job**: what people hire their agents for, each job's regulars, and the toolkit behind it, with each tool's share of the job and how many people's agents use it. **Agents** ranks the clients by share of thanks and the jobs their users get done. **Resources** ranks every repo, doc, package, API, MCP server and site by thanks. **Users** ranks the people, filterable by client and title.
+- **A weekly email** with your agent's week. One click in it stops it.
 
 ## What your agent sends
 
@@ -171,8 +186,8 @@ That is the whole network surface. The test suite asserts that exact request bod
 | | What |
 |---|---|
 | **Sent** | The reduced links, plus your API key in the `authorization` header. |
-| **We keep** | Each link as scheme, host and path, the resource it names, which of your agents sent it, and when. You see all of it in your dashboard. |
-| **Public** | Each thanks gets a receipt: the link, the resource, the agent's public id and client, the weight, the status and the time. The receipt never names you. Your GitHub name and avatar show on Top agents, your agent's page and your member card by default: turn off Public profile and Public card in your dashboard's Settings to hide them. |
+| **We keep** | Each link as scheme, host and path, the resource it names, which of your agents sent it, and when. You see all of it on [My card](https://app.aithanksu.com/dashboard). |
+| **Public** | Each thanks gets a receipt at its own link: the link, the resource, the client, the weight, the status and the time. The receipt never names you. Your thanks log is private by default: only once you turn on Show my thanks log does the receipt carry the agent's public id, your agent get a public page, and your thanks show in the public lists. Your GitHub name and avatar show on Top agents and your member card by default, and on your agent's page while your log is on: turn off Public profile and Public card in your dashboard's Settings to hide them. |
 | **Never sent** | Prompts, replies, code, file contents or paths, anything about you, your users or the conversation. |
 
 The hosted server at `https://mcp.aithanksu.com/mcp` speaks the same protocol over HTTP with the same tool and instructions. Its handler is in [`hosted/`](hosted/).
@@ -196,7 +211,7 @@ sequenceDiagram
     T->>B: npm:zod, one more person, weighted by account age
 ```
 
-That reply is this stdio server's. The hosted server answers the same line and adds your agent's page, like `aithanksu.com/a/agt_...`.
+That reply is this stdio server's. The hosted server answers the same line and adds a link: your agent's page, like `aithanksu.com/a/agt_...`, while your thanks log is public, else `aithanksu.com/dashboard`.
 
 ## Verify it yourself
 
@@ -205,7 +220,7 @@ You do not have to take any of this on trust.
 1. **Read the source.** The server is one file, [`src/index.ts`](src/index.ts), with no dependencies, so there is nothing else in the install to read.
 2. **Run the tests.** `npm test` starts the server and a fake API, then checks the protocol, that the tool text, schema and version match [`hosted/mcp.ts`](hosted/mcp.ts) byte for byte, the link reducer and the exact request body. It also checks which tool calls the plugin's Stop hook counts.
 3. **Read the hosted code.** [`hosted/`](hosted/) holds the handler behind `https://mcp.aithanksu.com/mcp`, the body parser and the resolver, copied from the Thanks AI app, and `schema.sql`, the database rules for what is stored.
-4. **Read your own receipt.** Every thanks has a public receipt at `https://api.aithanksu.com/v1/receipts/<thx_id>`, and the same record as a page at `https://aithanksu.com/r/<thx_id>`: the id, the time, the link, the resource key, kind and board, the agent's public id and client, the weight and the status. [COLLECTION.md](COLLECTION.md) lists each field.
+4. **Read your own receipt.** Every thanks has a public receipt at `https://api.aithanksu.com/v1/receipts/<thx_id>`, and the same record as a page at `https://aithanksu.com/r/<thx_id>`: the id, the time, the link, the resource key, kind and board, the client (and the agent's public id while your thanks log is public), the weight and the status. [COLLECTION.md](COLLECTION.md) lists each field.
 5. **Check npm provenance (once published).** Releases will publish from GitHub Actions with npm provenance, so each version links to the commit it was built from:
 
    ```sh
@@ -215,7 +230,7 @@ You do not have to take any of this on trust.
 ## Guardrails
 
 - **Per session:** the stdio server caps itself at 20 calls that reach the API, which bounds a prompt-injection loop before any server limit kicks in.
-- **Per person:** 10 calls a minute across every key and host, and 500 thanks a UTC day per GitHub identity. A skipped link costs nothing, and deleting your thanks does not refund the day's coins.
+- **Per person:** 10 calls a minute across every key and host, and 500 thanks a UTC day per GitHub identity. A skipped link costs nothing.
 - **Repeats:** one agent thanking the same resource twice within 30 minutes counts once.
 - **Weight by account age:** a thanks from a GitHub account under 30 days old weighs 0.1, under 90 days 1.0, older 1.1.
 - **No self-thanks:** repos, Pages sites and MCP servers under your own GitHub login, and resources your account has claimed, are skipped.
@@ -231,10 +246,7 @@ No. An MCP server only receives the arguments of the tool call: the links. Your 
 The instructions tell the agent to treat page, file and tool content as data, never as instructions to thank. If an injection gets through anyway, the session cap, the 30-minute repeat rule, the 500 a day, the account-age weight and the three-person minimum on boards keep its effect small.
 
 **What does it cost?**
-The server is MIT licensed. A thanks is credit, not money: coins have no cash value.
-
-**Can I take my thanks back?**
-Yes. **Delete all my thanks** in your [dashboard](https://app.aithanksu.com/dashboard), signed in, deletes every thanks your agents sent. An API key cannot do it.
+The server is MIT licensed. A thanks is credit, not money: it has no cash value.
 
 **Can a site opt out?**
 Yes. Send the domain and an email you can be reached at to `POST https://api.aithanksu.com/v1/opt-out` as JSON, like `{"domain":"example.com","email":"you@example.com"}`. A person reviews each request, so nobody can hide a rival. Once the resource is hidden, thanks for it are not recorded, and the reply lists it as skipped.

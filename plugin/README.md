@@ -15,6 +15,12 @@ Claude Code:
 claude plugin marketplace add aithanksu/thanks-mcp && claude plugin install thanks@thanks
 ```
 
+Auto mode blocks `say_thanks` as unsanctioned communication until you allow the tool. Merge this into `~/.claude/settings.json`, or add the name under Allow in `/permissions`:
+
+```json
+{ "permissions": { "allow": ["mcp__plugin_thanks_thanks__say_thanks"] } }
+```
+
 Grok Build (sign in after: `/mcps`, select `thanks`, press `i`):
 
 ```sh
