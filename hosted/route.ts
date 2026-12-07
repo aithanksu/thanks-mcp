@@ -1,6 +1,7 @@
 // The hosted server's code at https://mcp.aithanksu.com/mcp, copied from the Thanks app (app/app/mcp/route.ts).
 // Reference only: it is not built here. Imports starting with @/ are app internals.
-import { bearer, ownerGate } from '@/lib/bearer'
+import { thanksCounts, trackAgent, trackOwner } from '@/lib/analytics'
+import { bearer, ownerGate, ownerOf } from '@/lib/bearer'
 import { db } from '@/lib/db'
 import { mcpOrigins } from '@/lib/hosts'
 import { clientIp, json, MAX_BODY, readJson } from '@/lib/http'
@@ -15,14 +16,21 @@ function unauthorized(req: Request, tokenSent: boolean): Response {
   return json({ error: 'unauthorized' }, 401, { 'www-authenticate': `Bearer ${error}resource_metadata="${resourceMetadataUrl(req)}"` })
 }
 
+const rejected = (hash: Buffer, reason: 'rate_limited' | 'invalid') =>
+  trackOwner(() => ownerOf(hash), 'thanks_rejected', { via: 'mcp', reason })
+
 function hooks(hash: Buffer): Hooks {
   return {
     async say(body) {
       try {
         const gate = await ownerGate(hash)
+        if (gate?.status === 429) rejected(hash, 'rate_limited')
         if (gate) return gate
         const out = await say(hash, body)
-        return out === 'unauthorized' ? { status: 401 } : text(sayLine(out.result, out.agent))
+        if (out === 'unauthorized') return { status: 401 }
+        const counts = thanksCounts(body.links.length, out.result.accepted, out.result.skipped, out.kinds)
+        trackAgent({ publicId: out.agent }, 'thanks_sent', { via: 'mcp', agent_id: out.agent, ...counts })
+        return text(sayLine(out.result, out.logPublic ? out.agent : null))
       } catch (e) {
         console.error(e)
         return text('Thanks is temporarily unavailable.', true)
@@ -37,6 +45,7 @@ function hooks(hash: Buffer): Hooks {
         console.error(e)
       }
     },
+    invalid: () => rejected(hash, 'invalid'),
   }
 }
 

@@ -3,7 +3,7 @@
 import { parse } from 'tldts'
 import {
   BITBUCKET_PAGES, CODEBERG_PAGES, DOCS_HOSTS, DOCS_PATHS, DOCS_RS_PAGES, DOCS_WORDS, ENGINE_KEYS, ENGINE_PATHS, ENGINE_SUBDOMAINS, GITLAB_PAGES,
-  GITLAB_SUBPAGES, GO_DEEP_HOSTS, GO_STD, KNOWN_HOSTS, PRIVATE_DOMAINS, PRIVATE_HOSTS, PRIVATE_PATHS, PUBLIC_HOSTS, PUBLIC_PATHS_ONLY, SEARCH_ENGINES, SEARCH_KEYS, SHARE_WORDS, TOOL_HOSTS, MCP_TOKEN,
+  GITLAB_SUBPAGES, GO_DEEP_HOSTS, GO_STD, KNOWN_HOSTS, PRIVATE_DOMAINS, PRIVATE_HOSTS, PRIVATE_PATHS, PUBLIC_HOSTS, PUBLIC_PATHS_ONLY, SEARCH_ENGINES, SEARCH_KEYS, SHARE_WORDS, TOOL_HOSTS, MCP_TOKEN, UMBRELLA_DOMAINS,
 } from './resolve-data'
 import { KIND_CATEGORY, type Kind, type Rejected, type Resolved } from './types'
 
@@ -73,9 +73,13 @@ export function resolveRef(input: unknown): Resolved | Rejected {
 
   const short = SHORT.exec(ref)
   if (short) {
-    const r = shorthand(short[1].toLowerCase() as Word, ref.slice(short[0].length).trim())
+    const rest = ref.slice(short[0].length).trim()
+    const r = shorthand(short[1].toLowerCase() as Word, rest)
     // A shorthand stores its canonical URL, and a stored url never has a query: the Marketplace's itemName stays in the key.
-    return 'reason' in r ? r : checked({ ...r, url: r.canonicalUrl.replace(/[?#].*$/, '') })
+    // An npm name keeps the case it was cited in (JSONStream is not jsonstream), for the claims case guard.
+    if ('reason' in r) return r
+    const url = r.kind === 'npm' ? npmCited(rest) ?? r.canonicalUrl : r.canonicalUrl.replace(/[?#].*$/, '')
+    return checked({ ...r, url })
   }
 
   const href = withScheme(ref)
@@ -175,7 +179,7 @@ function withScheme(s: string): string | null {
 }
 
 /** The host as the rules match it, or why it can never be thanked. */
-function publicHost(raw: string): string | Rejected {
+export function publicHost(raw: string): string | Rejected {
   const host = raw.toLowerCase().replace(/\.$/, '')
   if (host.startsWith('[') || IPV4.test(host)) return reject('private')
   if (!host || host.length > 253) return reject('invalid')
@@ -189,7 +193,7 @@ function publicHost(raw: string): string | Rejected {
 }
 
 /** www. off, unless only a public suffix is left: www.co.uk and www.github.io are sites of their own. */
-function stripWww(host: string): string {
+export function stripWww(host: string): string {
   const bare = host.replace(/^www\.(?=[^.]+\.)/, '')
   return bare === host || parse(bare, { allowPrivateDomains: true }).domain ? bare : host
 }
@@ -290,11 +294,17 @@ function byRules(host: string, u: URL): Named | Rejected {
   // 6. Docs: a docs host is its own key; docs under a path get <host>/docs, apart from the site.
   const docs = docsRule(host, segs)
   if (docs) return docs
-  // 7. Sites: the registrable domain. Private suffixes stay apart: x.github.io is not github.io.
-  const site = parse(host, { allowPrivateDomains: true }).domain
+  // 7. Sites: the registrable domain, or the host on an umbrella domain. Private suffixes stay apart: x.github.io is not github.io.
+  const site = siteKey(host)
   if (!site) return reject('invalid') // publicHost checked it; a host with no registrable domain is never a key
   // A curated tool keeps the site's key and goes on the tools board.
   return named(TOOL_HOSTS.has(site) ? 'tool' : 'site', site, site, `https://${site}/`)
+}
+
+/** The key a site host ranks under: its registrable domain, or the host itself (www. off) on an umbrella domain. */
+export function siteKey(host: string): string | null {
+  const domain = parse(host, { allowPrivateDomains: true }).domain
+  return domain && UMBRELLA_DOMAINS.has(domain) ? stripWww(host) : (domain ?? null)
 }
 
 function isPrivate(host: string, segs: readonly string[]): boolean {
@@ -507,6 +517,12 @@ function extension(registry: 'vscode' | 'openvsx', publisher: string, name: stri
   if (!PUBLISHER.test(p) || !EXT_NAME.test(n)) return null
   const id = `${p}.${n}`
   return named('extension', `${registry}:${id}`, id, registry === 'vscode' ? `https://marketplace.visualstudio.com/items?itemName=${id}` : `https://open-vsx.org/extension/${p}/${n}`)
+}
+
+/** The npmjs.com URL of an npm name as cited, its case kept and any @version dropped, or null. */
+function npmCited(raw: string): string | null {
+  const m = /^(@[^/@]+\/[^/@]+|[^/@]+)(?:@[^/]*)?$/.exec(raw.trim())
+  return m && npm(m[1]) ? `https://www.npmjs.com/package/${m[1]}` : null
 }
 
 /** npm names lowercased, with any @version dropped; scoped names keep their scope. */
