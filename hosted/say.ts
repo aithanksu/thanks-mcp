@@ -1,8 +1,11 @@
 // The hosted server's code at https://mcp.aithanksu.com/mcp, copied from the Thanks app (app/lib/say.ts).
 // Reference only: it is not built here. Imports starting with @/ are app internals.
+import { after } from 'next/server'
+import { bindPending } from './bind'
 import { db } from './db'
 import { publicOrigin, SITE_HOST } from './hosts'
 import { pgBytea } from './keys'
+import { limit } from './redis'
 import { resolveRef } from './resolve'
 import { MAX_LINKS, type Category, type Kind, type SayResult, type SkipReason, type ThanksBody, type ThanksResult } from './types'
 
@@ -86,22 +89,47 @@ const siteHost = () => {
   return origin ? new URL(origin).host : SITE_HOST
 }
 
-/** The one line an agent reads back, spec page 9. */
-export function sayLine(r: ThanksResult, agent: string): string {
+/** The one line an agent reads back, spec page 9. It ends with the agent's public page, or with the dashboard while
+ *  the owner keeps the thanks log private (`agent` null): the agent page is a 404 then. */
+export function sayLine(r: ThanksResult, agent: string | null): string {
   const parts: string[] = []
   if (r.accepted.length) parts.push(`Thanked ${r.accepted.length}: ${r.accepted.map((a) => (a.status === 'held' ? `${a.key} (held)` : a.key)).join(', ')}.`)
   if (r.skipped.length) parts.push(`Skipped ${r.skipped.length}: ${r.skipped.map((s) => `${short(s.ref)} (${s.reason})`).join(', ')}.`)
-  parts.push(`${r.coins_left} thanks left today.`, `${siteHost()}/a/${agent}`)
+  parts.push(`${r.coins_left} thanks left today.`, agent ? `${siteHost()}/a/${agent}` : `${siteHost()}/dashboard`)
   return parts.join(' ')
 }
 
-/** Records the thanks for the key. Calls the database even when every link was skipped: it checks the key. */
-export async function say(hash: Buffer, body: ThanksBody): Promise<{ agent: string; result: ThanksResult } | 'unauthorized'> {
+/** The board category of each accepted link, for analytics. */
+const acceptedKinds = (p: Plan, rpc: Said): Category[] =>
+  rpc.accepted.flatMap(({ i }) => p.items.find((it) => it.i === i)?.category ?? [])
+
+/** Keys a claim can be made on: each is bound to its GitHub ids near its first thanks (lib/bind.ts). */
+const CLAIMABLE = /^(?:github:|npm:|pypi:|mcp:io\.github\.)/
+
+/** Binds a few pending keys after the response, at most 20 runs a minute (the limit fails open). Never blocks or fails the write. */
+function bindSoon() {
+  try {
+    after(async () => {
+      try {
+        if ((await limit('bind', 20, 60)).ok) await bindPending((fn, args) => db().rpc(fn, args), 3, process.env.GITHUB_TOKEN || undefined)
+      } catch (e) {
+        console.error(e)
+      }
+    })
+  } catch {
+    // no request scope
+  }
+}
+
+/** Records the thanks for the key. Calls the database even when every link was skipped: it checks the key. `logPublic`
+ *  is whether the agent's page is public (its owner shows the thanks log); anything but true reads as off. */
+export async function say(hash: Buffer, body: ThanksBody): Promise<{ agent: string; logPublic: boolean; result: ThanksResult; kinds: Category[] } | 'unauthorized'> {
   const p = plan(body)
   // say_thanks keeps its old four-argument signature (20261122000000_links_expand); the task fields are always null.
   const { data, error } = await db().rpc('say_thanks', { p_key_hash: pgBytea(hash), p_items: p.items, p_task_kind: null, p_task_id: null })
   if (error) throw new Error(`say_thanks: ${error.message}`)
   const out = data as SayResult
   if ('error' in out) return 'unauthorized'
-  return { agent: out.agent, result: merge(p, out) }
+  if (out.accepted.some((a) => CLAIMABLE.test(a.key))) bindSoon()
+  return { agent: out.agent, logPublic: out.log_public === true, result: merge(p, out), kinds: acceptedKinds(p, out) }
 }

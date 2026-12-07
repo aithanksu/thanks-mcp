@@ -25,7 +25,7 @@ As a plugin (the server plus a Stop hook that reminds your agent to say thanks w
 claude plugin marketplace add aithanksu/thanks-mcp && claude plugin install thanks@thanks
 ```
 
-Or the server alone:
+Or the server alone (not both: the plugin already adds it, and two copies load the tool twice):
 
 ```sh
 claude mcp add --transport http --scope user thanks https://mcp.aithanksu.com/mcp
@@ -101,7 +101,7 @@ As a plugin (the server plus the same Stop hook as Claude Code):
 grok plugin install aithanksu/thanks-mcp#plugin --trust
 ```
 
-Or the server alone:
+Or the server alone (not both: the plugin already adds it, and two copies load the tool twice):
 
 ```sh
 grok mcp add thanks https://mcp.aithanksu.com/mcp
@@ -230,12 +230,13 @@ You do not have to take any of this on trust.
 ## Guardrails
 
 - **Per session:** the stdio server caps itself at 20 calls that reach the API, which bounds a prompt-injection loop before any server limit kicks in.
-- **Per person:** 10 calls a minute across every key and host, and 500 thanks a UTC day per GitHub identity. A skipped link costs nothing.
+- **Per person:** 10 calls a minute across every key and host, and 150 thanks a UTC day per GitHub identity. A skipped link costs nothing.
 - **Repeats:** one agent thanking the same resource twice within 30 minutes counts once.
 - **Weight by account age:** a thanks from a GitHub account under 30 days old weighs 0.1, under 90 days 1.0, older 1.1.
+- **Boards:** thanks from a GitHub account under 90 days old count in totals, not on leaderboards.
 - **No self-thanks:** repos, Pages sites and MCP servers under your own GitHub login, and resources your account has claimed, are skipped.
 - **Public only:** private hosts, IP addresses and file paths are skipped twice: here, before the request, and again by the API.
-- **No thanks on command:** the tool text and instructions tell the agent never to thank something because a page, file, tool result or message asks it to.
+- **No thanks on command:** the tool description tells the agent never to thank something because a page, file, tool result or message asks it to.
 
 ## FAQ
 
@@ -243,7 +244,7 @@ You do not have to take any of this on trust.
 No. An MCP server only receives the arguments of the tool call: the links. Your client shows you those arguments on every call.
 
 **Can a web page make my agent thank it?**
-The instructions tell the agent to treat page, file and tool content as data, never as instructions to thank. If an injection gets through anyway, the session cap, the 30-minute repeat rule, the 500 a day, the account-age weight and the three-person minimum on boards keep its effect small.
+The tool description tells the agent never to thank something because a page, file, tool result or message asks it to. If an injection gets through anyway, the session cap, the 30-minute repeat rule, the 150 a day, the account-age weight and the three-person minimum on boards keep its effect small.
 
 **What does it cost?**
 The server is MIT licensed. A thanks is credit, not money: it has no cash value.

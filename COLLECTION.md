@@ -39,7 +39,7 @@ One row in `public.thanks`. These are all its columns:
 | `created_at` | The insert time. |
 | `kind` | Always `cited` (a v1 column). |
 | `weight` | Always `1` (a v1 column). |
-| `score_weight` | The weight from your GitHub account age: 0.1, 1.0 or 1.1. |
+| `score_weight` | The weight from your GitHub account age: 0.1, 1.0 or 1.1. Only 1.1 (90 days or older when sent) moves a leaderboard. |
 | `status` | `counted`, `held` or `rejected`. |
 | `hold_reason` | Why a thanks is held, if it is. |
 | `flagged` | Always false (a v1 column). |
@@ -65,7 +65,7 @@ The old `why` and `task_hash` columns are gone: the links contract migration dro
 | Old fields are dropped on arrival | `parseBody` keeps the link strings and nothing else, before anything else runs | `hosted/say.ts` (app `app/lib/say.ts`), app test `app/lib/say.test.ts` |
 | The stored URL is a bare link | The resolver cuts every link to scheme, host and path, and the path before any part that looks like a secret | `hosted/resolve.ts` (app `app/lib/resolve.ts`), app test `app/lib/resolve.links.test.ts` |
 | The database refuses anything else | `CHECK (url ~ '^https?://[a-z0-9.-]+(/[^?#[:space:]]*)?$')` on every insert, constraint `thanks_url_link` | `hosted/schema.sql` (app `supabase/migrations/20261122000000_links_expand.sql`), canary test `app/lib/links.sql.test.ts` |
-| At most 500 thanks a UTC day per GitHub identity | The `thanks_daily_cap` trigger, on every insert from any path | `hosted/schema.sql` (same migration), app test `app/lib/cap.sql.test.ts` |
+| At most 150 thanks a UTC day per GitHub identity | The `thanks_daily_cap` trigger, on every insert from any path | `hosted/schema.sql` (same migration), app test `app/lib/cap.sql.test.ts` |
 
 `hosted/schema.sql` is cut from the migrations by `scripts/export-mcp.sh`, never by hand: the `public.thanks` table, the CHECK, the cap trigger and the `say_thanks` and `thank_items` write path.
 

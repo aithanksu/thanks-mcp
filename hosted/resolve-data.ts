@@ -124,6 +124,20 @@ export const TOOL_HOST_LIST = [
 export const TOOL_HOSTS: ReadonlySet<string> = new Set(TOOL_HOST_LIST)
 
 /**
+ * Umbrella domains: each subdomain is a project of its own (kafka.apache.org, flask.palletsprojects.com,
+ * x.substack.com), so a site there is keyed by its host, not the registrable domain. The bare domain and www stay
+ * the umbrella's own key. Picked from the data: hosts of independent projects that were stacking onto one key; a
+ * company's own subdomains (apps.apple.com, support.google.com) are one maker and stay rolled up.
+ * supabase/migrations/20261222000000_umbrella_sites.sql moves the thanks already stored and must list exactly
+ * these (umbrella.sql.test.ts checks).
+ */
+export const UMBRELLA_DOMAIN_LIST = [
+  'apache.org', 'owasp.org', 'vuejs.org', 'nuxt.com', 'palletsprojects.com', 'tiangolo.com', 'pydata.org', 'pypa.io', 'k8s.io',
+  'mitre.org', 'nist.gov', 'gruntwork.io', 'hotwired.dev', 't3.gg', 'testcontainers.org', 'substack.com',
+] as const
+export const UMBRELLA_DOMAINS: ReadonlySet<string> = new Set(UMBRELLA_DOMAIN_LIST)
+
+/**
  * A GitHub repo whose lowercased name has an mcp part (github-mcp-server, mcp, x_mcp) is an MCP server: it keeps
  * its github:<o>/<r> key and lands on the MCP board. The recategorize migration repeats this pattern in SQL.
  */

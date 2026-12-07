@@ -3,7 +3,7 @@
 -- here. public.thanks is its create table plus every alter table in order; each function and trigger is its last
 -- definition. COLLECTION.md says what each part enforces.
 
--- from supabase/migrations/20261114000000_init.sql
+-- from supabase/migrations/20261114223756_init.sql
 -- One row per owner, resource and UTC day. This row IS the dedupe and the one-vote-a-day cap.
 create table public.thanks (
   id          bigint generated always as identity primary key,
@@ -18,7 +18,7 @@ create table public.thanks (
   unique (owner_id, resource_id, day)
 );
 
--- from supabase/migrations/20261114000000_init.sql
+-- from supabase/migrations/20261114223756_init.sql
 alter table public.thanks           enable row level security;
 
 -- from supabase/migrations/20261119000000_v2_expand.sql
@@ -62,11 +62,10 @@ alter table public.thanks
 -- from supabase/migrations/20261122000700_links_contract.sql
 alter table public.thanks drop column why, drop column task_hash;
 
--- from supabase/migrations/20261122000000_links_expand.sql
--- The one number. The counter's own check repeats it, so a changed function cannot lift the wall alone.
-create function private.daily_cap() returns integer
+-- from supabase/migrations/20261229000000_daily_cap_150.sql
+create or replace function private.daily_cap() returns integer
 language sql immutable set search_path = '' as $$
-  select 500
+  select 150
 $$;
 
 -- from supabase/migrations/20261122000000_links_expand.sql
@@ -146,8 +145,8 @@ language sql immutable set search_path = '' as $$
   end
 $$;
 
--- from supabase/migrations/20261122000000_links_expand.sql
-create function private.thank_items(p_owner uuid, p_agent uuid, p_items jsonb)
+-- from supabase/migrations/20261123100000_house_agents.sql
+create or replace function private.thank_items(p_owner uuid, p_agent uuid, p_items jsonb)
 returns jsonb
 language plpgsql security invoker set search_path = '' as $$
 declare
@@ -171,12 +170,12 @@ declare
   it       record;
 begin
   v_used := private.lock_identity(p_owner);
-  select status, daily_budget, github_login, github_created_at into o from public.owners where id = p_owner;
+  select status, daily_budget, github_login, github_created_at, kind into o from public.owners where id = p_owner;
   if v_used is null or not found then
     return jsonb_build_object('error', 'unauthorized');
   end if;
   v_limit := least(private.daily_cap(), o.daily_budget);
-  v_weight := private.age_weight(o.github_created_at, v_now);
+  v_weight := case when o.kind = 'house' then 1.0 else private.age_weight(o.github_created_at, v_now) end;
   v_status := case when o.status = 'active' then 'counted' else 'held' end;
   v_hold := case when o.status <> 'active' then 'owner held' end;
   v_self := lower(o.github_login);
@@ -251,8 +250,7 @@ begin
                             'used', v_used, 'budget', v_limit);
 end $$;
 
--- from supabase/migrations/20261122000000_links_expand.sql
--- Same signature as before. p_task_kind and p_task_id are the old contract's: accepted from old clients, never read.
+-- from supabase/migrations/20261129000000_thanks_log_private.sql
 create or replace function public.say_thanks(p_key_hash bytea, p_items jsonb, p_task_kind text, p_task_id text)
 returns jsonb
 language plpgsql security invoker set search_path = '' as $$
@@ -260,7 +258,8 @@ declare
   k     record;
   v_out jsonb;
 begin
-  select ak.id as key_id, ak.last_used_at as key_used, ak.owner_id, a.id as agent_id, a.public_id as agent, a.last_used_at as agent_used
+  select ak.id as key_id, ak.last_used_at as key_used, ak.owner_id, a.id as agent_id, a.public_id as agent, a.last_used_at as agent_used,
+         o.thanks_log_public as log_public
     into k
     from public.api_keys ak
     join public.agents a on a.id = ak.agent_id
@@ -282,7 +281,7 @@ begin
   if k.agent_used is null or k.agent_used < now() - interval '1 hour' then
     update public.agents set last_used_at = now() where id = k.agent_id;
   end if;
-  return jsonb_build_object('agent', k.agent, 'accepted', v_out -> 'accepted', 'skipped', v_out -> 'skipped',
+  return jsonb_build_object('agent', k.agent, 'log_public', k.log_public, 'accepted', v_out -> 'accepted', 'skipped', v_out -> 'skipped',
                             'coins_left', v_out -> 'coins_left');
 end $$;
 
